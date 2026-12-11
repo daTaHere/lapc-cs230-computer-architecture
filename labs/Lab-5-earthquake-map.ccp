@@ -1,15 +1,41 @@
+/*
+    Bresenham Line Drawing with a Bitmap Image
+
+    This program creates a 256 x 256, 8-bit bitmap image and draws a line
+    between two user-defined coordinates using Bresenham's line-drawing
+    algorithm.
+
+    The line calculations are performed using 32-bit Intel inline assembly.
+    The program determines the major direction of the line, calculates each
+    pixel position using integer arithmetic, and writes the resulting line
+    directly into the bitmap's pixel array.
+
+    Concepts demonstrated:
+    - Creating and writing an 8-bit bitmap file
+    - Using a color palette
+    - Validating coordinate input
+    - Using 32-bit Intel inline assembly
+    - Calculating pixel locations in a 2D array
+    - Implementing Bresenham's line-drawing algorithm
+    - Using integer error calculations to draw a line
+*/
+
+
 #include <iostream>
+#include <filesystem>
 #include <fstream>
 #include <string>
+#include <sstream>
 #include "windows.h"
 #include "CALatLong.h"
 
 using namespace std;
-
+// The following defines the size of the square image in pixels.
 #define IMAGE_SIZE 1000
-#define FILE_NAME "foo.bmp"
+#define FILE_NAME "Huynh.bmp"
+#define TEST_FILE "Nov28_2026_Earthquake.txt" /// <===== ADD TEST FILE HERE !!!!
 
-// Based on CS230Week5A.cpp modifed for 1000 X 1000 matrix
+// Based on CS230Week5A.cpp
 class BitMap {
 public:
 	// refer to the Wikipedia entry for BMP file format:
@@ -39,17 +65,15 @@ public:
 		bmih.biClrUsed = 256;
 		bmih.biClrImportant = 0;
 
-        // Initialize the member palette (black background).
+        // Initialize the member palette that main() writes to the BMP.
         for (char& byte : colorTable) {
             byte = 0;
         }
 
-        // Set Coast boarder color YELLOW
         j = 1 * 4;  // Yellow: blue = 0, green = 255, red = 255
         colorTable[j + 1] = 255;
         colorTable[j + 2] = 255;
 
-        // Set Epicenters location color LIGHT GREEN
         j = 2 * 4;  // Light green: blue = 144, green = 238, red = 144
         colorTable[j] = 144;
         colorTable[j + 1] = 238;
@@ -59,6 +83,7 @@ public:
 
     //==============   Method Prototype   ===========================
     void drawCoastline();
+    bool drawEarthquakes(const string& testFile);
 
 };
 
@@ -80,17 +105,14 @@ int main() {
 		return -1;
 	}
 
-
-
 	// draw line
 	//plotLine(bm.bits, x0, y0, x1, y1);
     bm.drawCoastline();
 
     // Test quake marker at (x = 5, y = 346).
-    for (int y = 343; y <= 349; ++y) {
-        for (int x = 2; x <= 8; ++x) {
-            bm.bits[y][x] = 2;
-        }
+    bm.drawCoastline();
+    if (!bm.drawEarthquakes(TEST_FILE)) {
+        return -1;
     }
 
 	// Write out the bit map.
@@ -105,10 +127,8 @@ int main() {
 	bmpOut.write(workPtr, sizeof(bm.bits));
 	bmpOut.close();
 
-	// Now let's look at our creation.
-    string cmd = "mspaint ";
-    cmd += FILE_NAME;
-	system(cmd.c_str());
+    cout << "Saved to: \n" << std::filesystem::absolute(FILE_NAME).string() << '\n';
+
 	return 0;
 }
 
@@ -146,6 +166,51 @@ void BitMap::drawCoastline() {
 
         plotLine(bits, x0, y0, x1, y1);
     }
+}
+
+bool BitMap::drawEarthquakes(const string& testFile) {
+    ifstream input(testFile);
+    if (!input) {
+        cerr << "Could not open " << testFile << '\n';
+        return false;
+    }
+
+    string line;
+    while (getline(input, line)) {
+        istringstream record(line);
+        double magnitude, lat, lon;
+        string date, time;
+        char north, west;
+
+        // Read 33.846N as 33.846 and 'N', and 118.495W as 118.495 and 'W'.
+        if (!(record >> magnitude >> date >> time >> lat >> north >> lon >> west)
+            || north != 'N' || west != 'W') {
+            continue;
+        }
+
+        lon = -lon;
+        if (lat < 33.500 || lat > 34.500 ||
+            lon < -118.500 || lon > -117.500) {
+            continue;
+        }
+
+        int x = (lon - (-118.500)) * IMAGE_SIZE;
+        int y = (lat - 33.500) * IMAGE_SIZE;
+
+        if (x == IMAGE_SIZE) x = IMAGE_SIZE - 1;
+        if (y == IMAGE_SIZE) y = IMAGE_SIZE - 1;
+
+        // Draw the same 3 × 3 marker, but stay inside the bitmap.
+        for (int row = y - 1; row <= y + 1; ++row) {
+            for (int col = x - 1; col <= x + 1; ++col) {
+                if (row >= 0 && row < IMAGE_SIZE && col >= 0 && col < IMAGE_SIZE) {
+                    bits[row][col] = 2;
+                }
+            }
+        }
+    }
+
+    return true;
 }
 
 // Validate input range        ---------------------------------------------------------
